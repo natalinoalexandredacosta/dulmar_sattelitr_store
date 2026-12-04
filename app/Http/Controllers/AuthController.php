@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 
 class AuthController extends Controller
 {
@@ -89,85 +90,29 @@ class AuthController extends Controller
         }
 
 
-        /*
-        |--------------------------------------------------------------------------
-        | Password Salah
-        |--------------------------------------------------------------------------
-        */
+        // Batasi kegagalan login per akun dan IP selama 5 menit.
+        $throttleKey = 'login:' . hash('sha256', $user->id . '|' . $request->ip());
 
-        if (
-            !Hash::check(
-                $validated['password'],
-                $user->password
-            )
-        ) {
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Tambah Counter Kesalahan
-            |--------------------------------------------------------------------------
-            */
-
-            $user->increment(
-                'failed_login_attempts'
-            );
-
-            $user->refresh();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Sudah Salah 5 Kali
-            |--------------------------------------------------------------------------
-            */
-
-            if (
-                $user->failed_login_attempts >= 5
-            ) {
-                $user->force_password_reset = true;
-                $user->save();
-
-                return redirect()
-                    ->route('password.request')
-                    ->withErrors([
-                        'email' =>
-                            'Password salah 5 kali. Demi keamanan, Anda wajib membuat password baru.',
-                    ]);
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Tampilkan Sisa Percobaan
-            |--------------------------------------------------------------------------
-            */
-
-            $remainingAttempts =
-                5 - $user->failed_login_attempts;
-
-            return back()
-                ->withErrors([
-                    'email' =>
-                        'Email atau password salah. Sisa percobaan: '
-                        . $remainingAttempts
-                        . '.',
-                ])
-                ->onlyInput('email');
+            return back()->withErrors([
+                'email' => "Terlalu banyak percobaan login. Silakan coba kembali dalam {$seconds} detik.",
+            ])->onlyInput('email');
         }
 
+        if (!Hash::check($validated['password'], $user->password)) {
+            RateLimiter::hit($throttleKey, 300);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Password Benar
-        |--------------------------------------------------------------------------
-        |
-        | Reset counter kesalahan password.
-        |
-        */
-
-        if ($user->failed_login_attempts > 0) {
-            $user->failed_login_attempts = 0;
-            $user->save();
+            return back()->withErrors([
+                'email' => 'Email atau password salah.',
+            ])->onlyInput('email');
         }
+
+        RateLimiter::clear($throttleKey);
+
+        $user->failed_login_attempts = 0;
+        $user->save();
 
 
         /*

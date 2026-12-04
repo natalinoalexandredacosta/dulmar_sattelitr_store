@@ -107,8 +107,7 @@ class StockInController extends Controller
                 ->selectRaw(
                     'COALESCE(
                         SUM(
-                            stock_ins.quantity
-                            * products.purchase_price
+                            COALESCE(stock_ins.purchase_amount, stock_ins.quantity * products.purchase_price)
                         ),
                         0
                     ) as total_purchase'
@@ -242,13 +241,12 @@ class StockInController extends Controller
             )
                 ->get();
 
-        return view(
-            'stock-ins.create',
-            compact(
+        $paymentReferences = collect(); // Compatibility with the previous Blade form.
+
+        return view('stock-ins.create', compact(
                 'products',
                 'suppliers'
-            )
-        );
+            , 'paymentReferences'));
     }
 
 
@@ -306,10 +304,8 @@ class StockInController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
-                    $stockIn =
-                        StockIn::create(
-                            $validatedData
-                        );
+                    $validatedData = $this->preparePayment($validatedData, $product);
+                    $stockIn = StockIn::create($validatedData);
 
 
                     /*
@@ -336,11 +332,7 @@ class StockInController extends Controller
                         null;
 
 
-                    if (
-                        !$this->isTvVoucherProduct(
-                            $product
-                        )
-                    ) {
+                    if (!$this->isTvVoucherProduct($product) && !$stockIn->isPrepaid()) {
                         $quantity =
                             (int) $validatedData[
                                 'quantity'
@@ -352,9 +344,7 @@ class StockInController extends Controller
                                 ->purchase_price;
 
 
-                        $totalPurchase =
-                            $quantity
-                            * $purchasePrice;
+                        $totalPurchase = $stockIn->purchase_amount;
 
 
                         $supplierName =
@@ -554,10 +544,7 @@ class StockInController extends Controller
                 );
 
 
-            $totalPurchase =
-                (float) $productFresh
-                    ->purchase_price
-                * $quantity;
+            $totalPurchase = (float) $stockIn->purchase_amount;
 
 
             $totalPurchaseFormatted =
@@ -591,7 +578,9 @@ class StockInController extends Controller
                 . "<b>Stok Sekarang:</b> {$productFresh->stock} unit\n"
                 . "<b>Catatan:</b> {$notes}\n\n"
                 . "✅ Stok barang berhasil ditambahkan.\n"
-                . "⏳ Pengeluaran kas masih menunggu persetujuan Admin."
+                . ($stockIn->isPrepaid()
+                    ? "Barang sudah dibayar sebelumnya. Tidak ada pengeluaran kas tambahan."
+                    : "⏳ Pengeluaran kas masih menunggu persetujuan Admin.")
             );
 
 
@@ -737,7 +726,9 @@ class StockInController extends Controller
             )
             ->with(
                 'success',
-                'Stok masuk berhasil ditambahkan.'
+                $stockIn->isPrepaid()
+                    ? 'Stok masuk berhasil ditambahkan. Barang sudah dibayar, tanpa pengeluaran kas tambahan.'
+                    : 'Stok masuk berhasil ditambahkan.'
             );
     }
 
@@ -808,14 +799,13 @@ class StockInController extends Controller
                 ->get();
 
 
-        return view(
-            'stock-ins.edit',
-            compact(
+        $paymentReferences = collect(); // Compatibility with the previous Blade form.
+
+        return view('stock-ins.edit', compact(
                 'stockIn',
                 'products',
                 'suppliers'
-            )
-        );
+            , 'paymentReferences'));
     }
 
 
@@ -1018,9 +1008,11 @@ class StockInController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
-                    $lockedStockIn->update(
-                        $validatedData
-                    );
+                    if (!isset($validatedData['payment_method']) && $lockedStockIn->isPrepaid()) {
+                        $validatedData['payment_method'] = 'prepaid';
+                    }
+                    $validatedData = $this->preparePayment($validatedData, $newProduct, $lockedStockIn);
+                    $lockedStockIn->update($validatedData);
 
 
                     /*
@@ -1042,6 +1034,9 @@ class StockInController extends Controller
                             ->latest('id')
                             ->lockForUpdate()
                             ->first();
+                    if ($cashTransaction && $cashTransaction->isApproved()) {
+                        throw ValidationException::withMessages(['payment_method' => 'Pembayaran sudah disetujui. Stok masuk tidak dapat diubah.']);
+                    }
 
 
                     /*
@@ -1055,11 +1050,7 @@ class StockInController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
-                    if (
-                        $this->isTvVoucherProduct(
-                            $newProduct
-                        )
-                    ) {
+                    if ($this->isTvVoucherProduct($newProduct) || $lockedStockIn->isPrepaid()) {
                         if (
                             $cashTransaction
                             &&
@@ -1094,11 +1085,7 @@ class StockInController extends Controller
                     |--------------------------------------------------------------------------
                     */
 
-                    $totalPurchase =
-                        $newQuantity
-                        *
-                        (float) $newProduct
-                            ->purchase_price;
+                    $totalPurchase = $lockedStockIn->purchase_amount;
 
 
                     $supplierName =
@@ -1311,9 +1298,7 @@ class StockInController extends Controller
                         ->quantity;
 
 
-                $purchasePrice =
-                    (float) $product
-                        ->purchase_price;
+                $purchasePrice = (float) $stockInFresh->purchase_amount / max(1, $quantity);
 
 
                 $totalPurchase =
@@ -1443,6 +1428,11 @@ class StockInController extends Controller
                         );
 
 
+                $linkedCash = CashTransaction::query()->where('source', 'stock_purchase')
+                    ->where('reference_id', $lockedStockIn->id)->lockForUpdate()->get();
+                if ($linkedCash->contains(fn ($cash) => $cash->isApproved())) {
+                    throw ValidationException::withMessages(['stock_in' => 'Pembayaran sudah disetujui. Stok masuk tidak dapat dihapus.']);
+                }
                 $product =
                     Product::where(
                         'id',
@@ -1648,6 +1638,7 @@ class StockInController extends Controller
                 'string',
                 'max:1000',
             ],
+            'payment_method' => ['nullable', 'in:prepaid,new_payment'],
         ], [
             'product_id.required' =>
                 'Produk wajib dipilih.',
@@ -1684,6 +1675,28 @@ class StockInController extends Controller
     | CHECK TV VOUCHER
     |--------------------------------------------------------------------------
     */
+
+    private function preparePayment(array $data, Product $product, ?StockIn $existing = null): array
+    {
+        // Keep the recorded unit cost on edits of the same product.
+        $unitPrice = $existing && (int) $existing->product_id === (int) $product->id
+            && $existing->purchase_amount !== null && $existing->quantity > 0
+            ? (float) $existing->purchase_amount / $existing->quantity
+            : (float) $product->purchase_price;
+        $amount = round($unitPrice * (int) $data['quantity'], 2);
+        $data['purchase_amount'] = $amount;
+        $data['payment_method'] = $data['payment_method'] ?? 'new_payment';
+        if ($this->isTvVoucherProduct($product)) {
+            $data['payment_method'] = null;
+            $data['cash_transaction_id'] = null;
+            return $data;
+        }
+        // Preserve historical links on edits, but do not require new links.
+        $data['cash_transaction_id'] = $data['payment_method'] === 'prepaid'
+            ? $existing?->cash_transaction_id
+            : null;
+        return $data;
+    }
 
     private function isTvVoucherProduct(
         ?Product $product

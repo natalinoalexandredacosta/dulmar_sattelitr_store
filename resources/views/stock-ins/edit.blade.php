@@ -113,10 +113,11 @@
                                 <option
                                     value="{{ $product->id }}"
                                     data-stock="{{ $product->stock }}"
-                                    data-purchase-price="{{ $product->purchase_price }}"
+                                    data-tv="{{ str_contains(strtolower((string) $product->category), 'tv voucher') || str_contains(strtolower((string) $product->product_name), 'tv voucher') ? 1 : 0 }}"
+                                    data-purchase-price="{{ (int) $product->id === (int) $stockIn->product_id && $stockIn->purchase_amount !== null && $stockIn->quantity > 0 ? (float) $stockIn->purchase_amount / $stockIn->quantity : $product->purchase_price }}"
                                     {{ old('product_id', $stockIn->product_id) == $product->id ? 'selected' : '' }}
                                 >
-                                    {{ $product->product_name }} - Stok saat ini: {{ $product->stock }} - Harga beli: ${{ number_format($product->purchase_price, 2) }}
+                                    {{ $product->product_name }} - Stok saat ini: {{ $product->stock }} - Harga beli: ${{ number_format((int) $product->id === (int) $stockIn->product_id && $stockIn->purchase_amount !== null && $stockIn->quantity > 0 ? (float) $stockIn->purchase_amount / $stockIn->quantity : $product->purchase_price, 2) }}
                                 </option>
                             @endforeach
                         </select>
@@ -151,6 +152,19 @@
                         </div>
                     </div>
 
+                    <div id="paymentSection" class="calculation-card">
+                        <h3>Informasi Pembayaran</h3>
+                        <div class="form-group">
+                            <label for="payment_method">Status Pembayaran</label>
+                            <select id="payment_method" name="payment_method" class="form-control" required>
+                                <option value="new_payment" @selected(old('payment_method', $stockIn->payment_method ?? 'new_payment') === 'new_payment')>Pembayaran Baru</option>
+                                <option value="prepaid" @selected(old('payment_method', $stockIn->payment_method) === 'prepaid')>Sudah Dibayar</option>
+                            </select>
+                        </div>
+                        <p>Pengeluaran kas untuk transaksi ini: <strong id="additionalCash">$0.00</strong></p>
+                        <span class="help-text" id="paymentMessage" aria-live="polite"></span>
+                    </div>
+
                     <div class="form-group">
                         <label for="transaction_date">Tanggal Transaksi</label>
                         <input type="date" id="transaction_date" name="transaction_date" class="form-control" value="{{ old('transaction_date', optional($stockIn->transaction_date)->format('Y-m-d')) }}" required>
@@ -176,6 +190,8 @@
         const currentStockElement = document.getElementById('currentStock');
         const newStockElement = document.getElementById('newStock');
         const estimatedCostElement = document.getElementById('estimatedCost');
+        const methodInput = document.getElementById('payment_method');
+        const paymentSection = document.getElementById('paymentSection');
         const oldProductId = {{ (int) $stockIn->product_id }};
         const oldQuantity = {{ (int) $stockIn->quantity }};
 
@@ -191,7 +207,16 @@
 
             currentStockElement.textContent = currentStock + ' unit';
             newStockElement.textContent = estimatedStock + ' unit';
-            estimatedCostElement.textContent = '$' + (purchasePrice * newQuantity).toFixed(2);
+            const cost = Math.round(purchasePrice * newQuantity * 100) / 100;
+            estimatedCostElement.textContent = '$' + cost.toFixed(2);
+            const tv = selected?.dataset.tv === '1';
+            const prepaid = methodInput.value === 'prepaid';
+            paymentSection.hidden = tv;
+            methodInput.disabled = tv;
+            document.getElementById('additionalCash').textContent = '$' + (tv || prepaid ? 0 : cost).toFixed(2);
+            document.getElementById('paymentMessage').textContent = prepaid
+                ? 'Pastikan pembayaran sudah dicatat di Kas Inventory. Tidak ada pengeluaran kas baru.'
+                : 'Permintaan pengeluaran kas akan menunggu persetujuan Admin.';
 
             if (estimatedStock < 0) {
                 newStockElement.style.color = '#dc2626';
@@ -204,6 +229,7 @@
 
         productInput.addEventListener('change', calculateStockChange);
         quantityInput.addEventListener('input', calculateStockChange);
+        methodInput.addEventListener('change', calculateStockChange);
         calculateStockChange();
     </script>
 </body>

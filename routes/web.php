@@ -2289,30 +2289,9 @@ Route::middleware('guest')
 
 
         Route::post('/login', [
-
-
-
-
-
-
-
-            AuthController::class,
-
-
-
-
-
-
-
-            'login',
-
-
-
-
-
-
-
-        ])->name('login.process');
+    AuthController::class,
+    'login',
+])->middleware('throttle:5,1')->name('login.process');
 
 
 
@@ -2392,7 +2371,7 @@ Route::middleware('guest')
 
 
 
-        ])->name('otp.verify');
+        ])->middleware('throttle:5,1')->name('otp.verify');
 
 
 
@@ -2472,7 +2451,7 @@ Route::middleware('guest')
 
 
 
-        ])->name('password.email');
+        ])->middleware('throttle:3,1')->name('password.email');
 
 
 
@@ -2600,7 +2579,7 @@ Route::middleware('guest')
 
 
 
-        )->name('password.otp.verify');
+        )->middleware('throttle:5,1')->name('password.otp.verify');
 
 
 
