@@ -13,7 +13,7 @@
         href="{{ asset('images/logo-dulmar.jpg') }}"
     >
     <style>
-        \* {
+        *, *::before, *::after {
             box-sizing: border-box;
         }
         html,
@@ -503,7 +503,7 @@
         .sidebar-overlay {
             display: none;
         }
-        @media (max-width: 900px) {
+        @@media (max-width: 900px) {
             .summary-grid {
                 grid-template-columns: 1fr;
             }
@@ -512,7 +512,7 @@
                     1fr 1fr;
             }
         }
-        @media (max-width: 700px) {
+        @@media (max-width: 700px) {
             body {
                 overflow-x: hidden;
             }
@@ -651,17 +651,20 @@
         }
     
         /* Page-specific layout: independent of fixed-layout.css */
-        .container { display: grid; grid-template-columns: 245px minmax(0, 1fr); }
-        .sidebar { position: sticky; top: 0; height: 100vh; width: 245px; padding: 26px 20px; }
+        .container { display: block; }
+        .sidebar { position: fixed; top: 0; height: 100vh; width: 245px; padding: 24px 20px; }
         .sidebar h1 { margin-bottom: 30px; font-size: 24px; }
         .sidebar-menu a { margin-bottom: 8px; padding: 11px 12px; font-size: 15px; }
-        .main-content { width: auto; margin-left: 0; padding: 32px; min-width: 0; overflow: visible; }
+        .main-content { width: calc(100% - 245px); margin-left: 245px; padding: 32px; min-width: 0; overflow: hidden; }
         .page-header { align-items: center; flex-wrap: wrap; margin-bottom: 24px; }
         .page-header h2 { font-size: 30px; margin-bottom: 8px; }
         .page-header p { font-size: 15px; }
         .button-add { font-size: 15px; padding: 13px 18px; }
-        .filter-form { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto auto; }
-        .form-group, .form-control { min-width: 0; }
+        .filter-form { grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(145px, 1fr)) auto auto; }
+        .form-group, .form-control { min-width: 0; max-width: 100%; }
+        .sidebar > form { flex-shrink: 0; margin-top: 16px; }
+        .sidebar-menu { flex: 1 0 auto; }
+        .sidebar-menu a.active { padding: 11px 12px; }
         .summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .summary-card strong { font-size: 24px; overflow-wrap: anywhere; }
         .table-card { max-width: 100%; }
@@ -676,18 +679,18 @@
         .payment-status.pending { background: #fef3c7; color: #92400e; }
         .payment-status.rejected { background: #fee2e2; color: #991b1b; }
         .payment-status.neutral { background: #e2e8f0; color: #475569; }
-        @media (max-width: 1100px) {
+        @@media (max-width: 1250px) {
             .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .filter-form .form-group:first-child { grid-column: 1 / -1; }
             .main-content { padding: 24px; }
         }
-        @media (max-width: 900px) {
+        @@media (max-width: 900px) {
             .summary-grid { grid-template-columns: 1fr; }
         }
-        @media (max-width: 700px) {
+        @@media (max-width: 700px) {
             .container { display: block; }
             .sidebar { position: fixed; width: min(82vw, 310px); padding: 82px 24px 30px; }
-            .main-content { width: 100%; padding: 80px 14px 30px; }
+            .main-content { width: 100%; margin-left: 0; padding: 80px 14px 30px; }
             .filter-form { grid-template-columns: 1fr; }
             .page-header { align-items: stretch; }
         }
