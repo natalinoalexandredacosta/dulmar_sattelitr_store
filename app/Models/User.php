@@ -25,11 +25,13 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'telegram_chat_id',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
+        'telegram_chat_id' => 'string',
     ];
 
     public function loginOtps(): HasMany

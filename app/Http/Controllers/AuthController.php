@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -115,6 +116,18 @@ class AuthController extends Controller
         $user->save();
 
 
+        $token = (string) config('services.telegram_otp.token');
+        $chatId = (string) $user->telegram_chat_id;
+        if ($token === '' || !preg_match('/^[1-9][0-9]*$/D', $chatId)) {
+            return back()->withErrors(['email' => 'Telegram OTP belum dikonfigurasi untuk akun ini. Hubungi administrator.'])->onlyInput('email');
+        }
+
+        $sendKey = 'otp-send:login:' . $user->id;
+        if (RateLimiter::tooManyAttempts($sendKey, 3)) {
+            return back()->withErrors(['email' => 'Terlalu banyak permintaan OTP. Coba lagi nanti.'])->onlyInput('email');
+        }
+        RateLimiter::hit($sendKey, 300);
+
         /*
         |--------------------------------------------------------------------------
         | Hapus OTP Login Lama
@@ -159,25 +172,22 @@ class AuthController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Kirim OTP Login ke Email
+        | Kirim OTP Login ke Telegram
         |--------------------------------------------------------------------------
         */
 
         try {
-
-            Mail::raw(
-                "Kode OTP login Dulmar Satellite Store Anda adalah: {$otpCode}\n\n" .
-                "Kode ini berlaku selama 50 detik.\n" .
-                "Jangan berikan kode ini kepada siapa pun.",
-                function ($message) use ($user) {
-
-                    $message
-                        ->to($user->email)
-                        ->subject(
-                            'Kode OTP Login - Dulmar Satellite Store'
-                        );
-                }
+            $response = Http::connectTimeout(5)->timeout(10)->post(
+                'https://api.telegram.org/bot' . $token . '/sendMessage',
+                [
+                    'chat_id' => $chatId,
+                    'text' => "DULMAR SATELLITE STORE\n\nKode OTP login: {$otpCode}\nBerlaku selama 50 detik.\nJangan berikan kode ini kepada siapa pun.",
+                    'protect_content' => true,
+                ]
             );
+            if (!$response->successful() || $response->json('ok') !== true) {
+                throw new \RuntimeException('Telegram OTP delivery failed');
+            }
 
         } catch (\Throwable $exception) {
 
@@ -186,7 +196,7 @@ class AuthController extends Controller
             return back()
                 ->withErrors([
                     'email' =>
-                        'OTP gagal dikirim. Periksa konfigurasi email.',
+                        'OTP gagal dikirim ke Telegram. Hubungi administrator.',
                 ])
                 ->onlyInput('email');
         }
@@ -202,13 +212,14 @@ class AuthController extends Controller
             'pending_login_user_id',
             $user->id
         );
+        $request->session()->put('pending_login_otp_id', $loginOtp->id);
 
 
         return redirect()
             ->route('otp.form')
             ->with(
                 'success',
-                'Kode OTP telah dikirim ke email Anda. OTP berlaku selama 50 detik.'
+                'Kode OTP telah dikirim ke Telegram pribadi Anda. OTP berlaku selama 50 detik.'
             );
     }
 
@@ -280,6 +291,7 @@ class AuthController extends Controller
             'user_id',
             $userId
         )
+            ->where('id', $request->session()->get('pending_login_otp_id'))
             ->whereNull(
                 'verified_at'
             )
@@ -336,6 +348,12 @@ class AuthController extends Controller
         |--------------------------------------------------------------------------
         */
 
+        $otpAttemptKey = 'otp-verify:login:' . $userId;
+        if (RateLimiter::tooManyAttempts($otpAttemptKey, 5)) {
+            return back()->withErrors(['otp_code' => 'Terlalu banyak percobaan OTP. Coba lagi nanti.']);
+        }
+        RateLimiter::hit($otpAttemptKey, 300);
+
         if (
             !Hash::check(
                 $validated['otp_code'],
@@ -356,9 +374,11 @@ class AuthController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $loginOtp->update([
-            'verified_at' => now(),
-        ]);
+        if (LoginOtp::whereKey($loginOtp->id)->whereNull('verified_at')
+            ->where('expires_at', '>', now())->update(['verified_at' => now()]) !== 1) {
+            return back()->withErrors(['otp_code' => 'OTP sudah digunakan atau kedaluwarsa.']);
+        }
+        $request->session()->forget('pending_login_otp_id');
 
 
         $user = User::findOrFail(
@@ -562,6 +582,7 @@ class AuthController extends Controller
             'pending_reset_user_id',
             $user->id
         );
+        $request->session()->put('pending_reset_otp_id', $resetOtp->id);
 
 
         /*
@@ -661,6 +682,7 @@ class AuthController extends Controller
             'user_id',
             $userId
         )
+            ->where('id', $request->session()->get('pending_reset_otp_id'))
             ->whereNull(
                 'verified_at'
             )
@@ -721,6 +743,12 @@ class AuthController extends Controller
         |--------------------------------------------------------------------------
         */
 
+        $otpAttemptKey = 'otp-verify:reset:' . $userId;
+        if (RateLimiter::tooManyAttempts($otpAttemptKey, 5)) {
+            return back()->withErrors(['otp_code' => 'Terlalu banyak percobaan OTP. Coba lagi nanti.']);
+        }
+        RateLimiter::hit($otpAttemptKey, 300);
+
         if (
             !Hash::check(
                 $validated['otp_code'],
@@ -741,9 +769,11 @@ class AuthController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $resetOtp->update([
-            'verified_at' => now(),
-        ]);
+        if (LoginOtp::whereKey($resetOtp->id)->whereNull('verified_at')
+            ->where('expires_at', '>', now())->update(['verified_at' => now()]) !== 1) {
+            return back()->withErrors(['otp_code' => 'OTP sudah digunakan atau kedaluwarsa.']);
+        }
+        $request->session()->forget('pending_reset_otp_id');
 
 
         /*
