@@ -19,10 +19,10 @@ class TelegramMonthlyStockReportCommand extends Command
     public function handle(): int
     {
         $token =
-            env('TELEGRAM_STOCK_BOT_TOKEN');
+    config('services.telegram_stock.token');
 
-        $chatId =
-            env('TELEGRAM_STOCK_CHAT_ID');
+$chatId =
+    config('services.telegram_stock.chat_id');
 
         if (!$token) {
             $this->error(
@@ -432,7 +432,7 @@ class TelegramMonthlyStockReportCommand extends Command
             */
 
             $cashResponse =
-                Http::timeout(60)
+                Http::connectTimeout(30)->timeout(120)
                     ->post(
                         "https://api.telegram.org/bot{$token}/sendMessage",
                         [
@@ -499,7 +499,7 @@ class TelegramMonthlyStockReportCommand extends Command
             */
 
             $inventoryResponse =
-                Http::timeout(60)
+                Http::connectTimeout(30)->timeout(120)
                     ->attach(
                         'document',
                         file_get_contents(

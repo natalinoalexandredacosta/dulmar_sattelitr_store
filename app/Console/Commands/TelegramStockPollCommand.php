@@ -44,11 +44,10 @@ class TelegramStockPollCommand extends Command
      */
     public function handle()
     {
-        $token =
-            env(
-                'TELEGRAM_STOCK_BOT_TOKEN'
-            );
-
+       $token =
+            config(
+        'services.telegram_stock.token'
+    );
 
         if (!$token) {
             $this->error(
@@ -1857,10 +1856,11 @@ class TelegramStockPollCommand extends Command
     private function sendExcelReport(
         string $chatId
     ): void {
+
         $token =
-            env(
-                'TELEGRAM_STOCK_BOT_TOKEN'
-            );
+    config(
+        'services.telegram_stock.token'
+    );
 
 
         if (!$token) {
@@ -1953,7 +1953,7 @@ class TelegramStockPollCommand extends Command
             */
 
             $response =
-                Http::timeout(60)
+                Http::connectTimeout(30)->timeout(120)
                     ->attach(
                         'document',
                         file_get_contents(
@@ -2320,12 +2320,12 @@ class TelegramStockPollCommand extends Command
         string $chatId
     ): bool {
         $adminChatId =
-            trim(
-                (string) env(
-                    'TELEGRAM_STOCK_CHAT_ID',
-                    ''
-                )
-            );
+    trim(
+        (string) config(
+            'services.telegram_stock.chat_id',
+            ''
+        )
+    );
 
 
         if (

@@ -12,7 +12,7 @@ class TelegramService
      */
     private function getToken(): ?string
     {
-        return env('TELEGRAM_BOT_TOKEN');
+        return config('services.telegram.token');
     }
 
     /**
@@ -20,7 +20,7 @@ class TelegramService
      */
     private function getGroupChatId(): ?string
     {
-        return env('TELEGRAM_GROUP_CHAT_ID');
+        return config('services.telegram.group_chat_id');
     }
 
     /**

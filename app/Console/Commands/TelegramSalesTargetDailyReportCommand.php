@@ -23,8 +23,8 @@ class TelegramSalesTargetDailyReportCommand extends Command
         | Menggunakan Telegram Stock Bot yang sudah dipakai report inventory.
         */
 
-        $token = env('TELEGRAM_STOCK_BOT_TOKEN');
-        $chatId = env('TELEGRAM_STOCK_CHAT_ID');
+        $token = config('services.telegram_stock.token');
+        $chatId = config('services.telegram_stock.chat_id');
 
         if (!$token || !$chatId) {
             $this->error(

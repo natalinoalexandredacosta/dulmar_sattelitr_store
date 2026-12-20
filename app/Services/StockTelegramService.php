@@ -12,22 +12,16 @@ class StockTelegramService
      */
     private function getToken(): ?string
     {
-        return env(
-            'TELEGRAM_STOCK_BOT_TOKEN'
-        );
+        return config('services.telegram_stock.token');
     }
-
 
     /**
      * Ambil chat ID default.
      */
     private function getDefaultChatId(): ?string
     {
-        return env(
-            'TELEGRAM_STOCK_CHAT_ID'
-        );
+        return config('services.telegram_stock.chat_id');
     }
-
 
     /**
      * Kirim pesan biasa menggunakan
@@ -44,7 +38,6 @@ class StockTelegramService
             $chatId
             ?: $this->getDefaultChatId();
 
-
         if (!$token) {
             Log::warning(
                 'TELEGRAM_STOCK_BOT_TOKEN belum tersedia.'
@@ -53,7 +46,6 @@ class StockTelegramService
             return false;
         }
 
-
         if (!$targetChatId) {
             Log::warning(
                 'TELEGRAM_STOCK_CHAT_ID belum tersedia.'
@@ -61,7 +53,6 @@ class StockTelegramService
 
             return false;
         }
-
 
         try {
             $response =
@@ -83,7 +74,6 @@ class StockTelegramService
                         ]
                     );
 
-
             if (!$response->successful()) {
                 Log::error(
                     'Gagal mengirim Telegram Stock Bot.',
@@ -99,7 +89,6 @@ class StockTelegramService
                 return false;
             }
 
-
             return true;
 
         } catch (\Throwable $e) {
@@ -112,24 +101,8 @@ class StockTelegramService
         }
     }
 
-
     /**
      * Kirim pesan dengan inline keyboard.
-     *
-     * Contoh:
-     *
-     * [
-     *     [
-     *         [
-     *             'text' => '✅ APPROVE',
-     *             'callback_data' => 'cash_approve_15',
-     *         ],
-     *         [
-     *             'text' => '❌ TOLAK',
-     *             'callback_data' => 'cash_reject_15',
-     *         ],
-     *     ],
-     * ]
      */
     public function sendWithButtons(
         string $message,
@@ -143,7 +116,6 @@ class StockTelegramService
             $chatId
             ?: $this->getDefaultChatId();
 
-
         if (!$token) {
             Log::warning(
                 'TELEGRAM_STOCK_BOT_TOKEN belum tersedia.'
@@ -152,7 +124,6 @@ class StockTelegramService
             return false;
         }
 
-
         if (!$targetChatId) {
             Log::warning(
                 'TELEGRAM_STOCK_CHAT_ID belum tersedia.'
@@ -160,7 +131,6 @@ class StockTelegramService
 
             return false;
         }
-
 
         try {
             $response =
@@ -187,7 +157,6 @@ class StockTelegramService
                         ]
                     );
 
-
             if (!$response->successful()) {
                 Log::error(
                     'Gagal mengirim Telegram dengan tombol.',
@@ -203,7 +172,6 @@ class StockTelegramService
                 return false;
             }
 
-
             return true;
 
         } catch (\Throwable $e) {
@@ -215,7 +183,6 @@ class StockTelegramService
             return false;
         }
     }
-
 
     /**
      * Kirim request approval Kas.
@@ -252,12 +219,8 @@ class StockTelegramService
         );
     }
 
-
     /**
      * Jawab callback query.
-     *
-     * Ini penting supaya loading icon
-     * pada tombol Telegram berhenti.
      */
     public function answerCallbackQuery(
         string $callbackQueryId,
@@ -267,7 +230,6 @@ class StockTelegramService
         $token =
             $this->getToken();
 
-
         if (!$token) {
             Log::warning(
                 'TELEGRAM_STOCK_BOT_TOKEN belum tersedia.'
@@ -275,7 +237,6 @@ class StockTelegramService
 
             return false;
         }
-
 
         try {
             $payload = [
@@ -286,12 +247,10 @@ class StockTelegramService
                     $showAlert,
             ];
 
-
             if ($text !== '') {
                 $payload['text'] =
                     $text;
             }
-
 
             $response =
                 Http::timeout(15)
@@ -299,7 +258,6 @@ class StockTelegramService
                         "https://api.telegram.org/bot{$token}/answerCallbackQuery",
                         $payload
                     );
-
 
             if (!$response->successful()) {
                 Log::error(
@@ -316,7 +274,6 @@ class StockTelegramService
                 return false;
             }
 
-
             return true;
 
         } catch (\Throwable $e) {
@@ -329,13 +286,9 @@ class StockTelegramService
         }
     }
 
-
     /**
-     * Edit pesan Telegram.
-     *
-     * Berguna setelah transaksi sudah
-     * Approved / Rejected agar tombol
-     * tidak bisa ditekan lagi.
+     * Edit pesan Telegram setelah
+     * transaksi Approved / Rejected.
      */
     public function editMessage(
         string $chatId,
@@ -345,7 +298,6 @@ class StockTelegramService
         $token =
             $this->getToken();
 
-
         if (!$token) {
             Log::warning(
                 'TELEGRAM_STOCK_BOT_TOKEN belum tersedia.'
@@ -353,7 +305,6 @@ class StockTelegramService
 
             return false;
         }
-
 
         try {
             $response =
@@ -376,17 +327,12 @@ class StockTelegramService
                             'disable_web_page_preview' =>
                                 true,
 
-                            /*
-                             * Kosongkan inline keyboard.
-                             * Tombol akan hilang.
-                             */
                             'reply_markup' => [
                                 'inline_keyboard' =>
                                     [],
                             ],
                         ]
                     );
-
 
             if (!$response->successful()) {
                 Log::error(
@@ -402,7 +348,6 @@ class StockTelegramService
 
                 return false;
             }
-
 
             return true;
 

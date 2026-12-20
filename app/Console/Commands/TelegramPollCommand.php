@@ -16,7 +16,7 @@ class TelegramPollCommand extends Command
 
     public function handle(): int
     {
-        $token = env('TELEGRAM_BOT_TOKEN');
+        $token = config('services.telegram.token');
 
         if (!$token) {
             $this->error('TELEGRAM_BOT_TOKEN belum diisi di .env');
@@ -127,10 +127,11 @@ class TelegramPollCommand extends Command
         int|string $chatId,
         string $text
     ): void {
+
         $allowedChatId =
-            (string) env(
-                'TELEGRAM_CHAT_ID'
-            );
+    (string) config(
+        'services.telegram.chat_id'
+    );
 
         /*
          * Command hanya boleh dijalankan
@@ -866,7 +867,7 @@ class TelegramPollCommand extends Command
          * Setelah itu kirim copy ke group.
          */
         $groupChatId =
-            env('TELEGRAM_GROUP_CHAT_ID');
+            config('services.telegram.group_chat_id');
 
         if (!$groupChatId) {
             $this->warn(
@@ -906,7 +907,7 @@ class TelegramPollCommand extends Command
         string $message
     ): void {
         $token =
-            env('TELEGRAM_BOT_TOKEN');
+    config('services.telegram.token');
 
         if (!$token) {
             $this->error(

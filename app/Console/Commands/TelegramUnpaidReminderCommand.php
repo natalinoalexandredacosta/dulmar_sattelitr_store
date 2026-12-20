@@ -21,15 +21,14 @@ class TelegramUnpaidReminderCommand extends Command
         | TELEGRAM CONFIG
         |--------------------------------------------------------------------------
         */
-
         $token =
-            env('TELEGRAM_BOT_TOKEN');
+        config('services.telegram.token');
 
         $chatId =
-            env('TELEGRAM_CHAT_ID');
+          config('services.telegram.chat_id');
 
         $groupChatId =
-            env('TELEGRAM_GROUP_CHAT_ID');
+            config('services.telegram.group_chat_id');
 
 
         if (!$token || !$chatId) {
@@ -299,7 +298,7 @@ class TelegramUnpaidReminderCommand extends Command
         string $message
     ): void {
         $response =
-            Http::timeout(15)
+            Http::connectTimeout(30)->timeout(60)
                 ->post(
                     "https://api.telegram.org/bot{$token}/sendMessage",
                     [
